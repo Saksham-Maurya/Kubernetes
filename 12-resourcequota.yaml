@@ -1,0 +1,63 @@
+---
+# ResourceQuota
+# Limits total resource consumption in the namespace
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: myapp-resourcequota
+  namespace: myapp
+  labels:
+    app: myapp
+spec:
+  hard:
+    # Pod and container counts
+    pods: "50"
+    containers: "100"
+    
+    # Compute resources
+    requests.cpu: "10"
+    requests.memory: "20Gi"
+    limits.cpu: "20"
+    limits.memory: "40Gi"
+    
+    # Storage resources
+    requests.storage: "100Gi"
+    persistentvolumeclaims: "10"
+    
+    # GPU resources (if using GPU nodes)
+    requests.nvidia.com/gpu: "4"
+    limits.nvidia.com/gpu: "4"
+  
+  # Scope quota to specific pod types
+  scopeSelector:
+    matchExpressions:
+      # Only count pods that are not in Terminating state
+      - operator: NotIn
+        scopeName: Terminating
+        values: ["terminating"]
+
+---
+# ResourceQuota for Jobs (optional, separate quota for batch jobs)
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: myapp-job-resourcequota
+  namespace: myapp
+  labels:
+    app: myapp
+    type: jobs
+spec:
+  hard:
+    # Separate limits for jobs
+    pods: "20"
+    requests.cpu: "5"
+    requests.memory: "10Gi"
+    limits.cpu: "10"
+    limits.memory: "20Gi"
+  
+  scopeSelector:
+    matchExpressions:
+      # Only apply to pods with job-type label
+      - operator: In
+        scopeName: PriorityClass
+        values: ["batch-jobs"]

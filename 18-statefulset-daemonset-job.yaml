@@ -1,0 +1,311 @@
+---
+# StatefulSet for stateful applications (databases, caches, etc.)
+# Maintains stable pod identities and ordered deployment
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: myapp-statefulset
+  namespace: myapp
+  labels:
+    app: myapp
+    type: stateful
+spec:
+  serviceName: myapp-headless-service  # Headless service for DNS
+  replicas: 3
+  
+  selector:
+    matchLabels:
+      app: myapp
+      type: stateful
+  
+  # Pod template
+  template:
+    metadata:
+      labels:
+        app: myapp
+        type: stateful
+    spec:
+      containers:
+        - name: myapp-stateful
+          image: myregistry.azurecr.io/myapp:latest
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: peer
+              containerPort: 8081  # For inter-pod communication
+          
+          # Persistent storage for each replica
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: config
+              mountPath: /etc/config
+          
+          resources:
+            requests:
+              cpu: 200m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+  
+  # Headless Service
+  # Note: Also create this separately
+  serviceName: myapp-headless
+  
+  # Volume claims template (creates one PVC per replica)
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: myapp-storage-class
+        resources:
+          requests:
+            storage: 10Gi
+
+---
+# Headless Service for StatefulSet
+apiVersion: v1
+kind: Service
+metadata:
+  name: myapp-headless-service
+  namespace: myapp
+  labels:
+    app: myapp
+    type: stateful
+spec:
+  clusterIP: None  # Headless service (no cluster IP)
+  selector:
+    app: myapp
+    type: stateful
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+    - name: peer
+      port: 8081
+      targetPort: peer
+
+---
+# DaemonSet for node-level services (monitoring agents, log collectors, etc.)
+# Runs one pod on each node
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: myapp-daemonset
+  namespace: myapp
+  labels:
+    app: myapp
+    type: node-agent
+spec:
+  selector:
+    matchLabels:
+      app: myapp
+      type: node-agent
+  
+  template:
+    metadata:
+      labels:
+        app: myapp
+        type: node-agent
+    spec:
+      # Run on all nodes including master (use with caution)
+      hostNetwork: false
+      hostPID: false
+      
+      # Tolerations for node taints (if any)
+      tolerations:
+        - effect: NoExecute
+          operator: Exists
+        - effect: NoSchedule
+          operator: Exists
+      
+      containers:
+        - name: myapp-agent
+          image: myregistry.azurecr.io/myapp:latest
+          imagePullPolicy: Always
+          
+          # Run as privileged to access node resources
+          securityContext:
+            privileged: false
+          
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          
+          volumeMounts:
+            - name: host-root
+              mountPath: /host
+              readOnly: true
+      
+      volumes:
+        - name: host-root
+          hostPath:
+            path: /
+
+---
+# Job for one-time batch tasks
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: myapp-job
+  namespace: myapp
+  labels:
+    app: myapp
+    type: batch-job
+spec:
+  # Job configuration
+  parallelism: 3  # Run 3 pods in parallel
+  completions: 9  # Need 9 successful completions
+  backoffLimit: 3  # Retry up to 3 times on failure
+  activeDeadlineSeconds: 3600  # Job timeout: 1 hour
+  ttlSecondsAfterFinished: 86400  # Delete job after 24 hours
+  
+  template:
+    metadata:
+      labels:
+        app: myapp
+        type: batch-job
+    spec:
+      # Don't restart failed job pods
+      restartPolicy: Never
+      
+      containers:
+        - name: myapp-job
+          image: myregistry.azurecr.io/myapp:latest
+          
+          # Job arguments/command
+          args:
+            - "batch-process"
+            - "--type=data-migration"
+            - "--workers=4"
+          
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+          
+          volumeMounts:
+            - name: job-data
+              mountPath: /job-data
+      
+      volumes:
+        - name: job-data
+          emptyDir: {}
+
+---
+# CronJob for scheduled batch tasks
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: myapp-cronjob
+  namespace: myapp
+  labels:
+    app: myapp
+    type: scheduled-job
+spec:
+  # Cron schedule (minute hour day month day-of-week)
+  schedule: "0 2 * * *"  # Daily at 2:00 AM
+  
+  # Timezone (optional)
+  timeZone: "UTC"
+  
+  # Job configuration
+  concurrencyPolicy: Forbid  # Options: Allow, Forbid, Replace
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 1
+  
+  # Job template
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: myapp
+            type: scheduled-job
+        spec:
+          restartPolicy: OnFailure
+          
+          containers:
+            - name: myapp-cron
+              image: myregistry.azurecr.io/myapp:latest
+              
+              args:
+                - "scheduled-task"
+                - "--type=cleanup"
+                - "--retention-days=30"
+              
+              resources:
+                requests:
+                  cpu: 200m
+                  memory: 256Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+              
+              env:
+                - name: TASK_TYPE
+                  value: "cleanup"
+                - name: LOG_LEVEL
+                  value: "info"
+
+---
+# CronJob for backup
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: myapp-backup-cronjob
+  namespace: myapp
+  labels:
+    app: myapp
+    type: backup-job
+spec:
+  schedule: "0 3 * * 0"  # Weekly on Sunday at 3:00 AM
+  timeZone: "UTC"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 5
+  failedJobsHistoryLimit: 2
+  
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: myapp
+            type: backup-job
+        spec:
+          restartPolicy: OnFailure
+          
+          containers:
+            - name: backup
+              image: myregistry.azurecr.io/myapp:latest
+              
+              args:
+                - "backup"
+                - "--target=azure-storage"
+                - "--compress=true"
+              
+              resources:
+                requests:
+                  cpu: 500m
+                  memory: 512Mi
+                limits:
+                  cpu: 2000m
+                  memory: 2Gi
+              
+              volumeMounts:
+                - name: backup-data
+                  mountPath: /backup
+          
+          volumes:
+            - name: backup-data
+              persistentVolumeClaim:
+                claimName: myapp-data-pvc

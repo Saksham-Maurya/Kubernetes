@@ -1,0 +1,65 @@
+---
+# PriorityClass for Production Workloads
+# Higher priority pods are scheduled first and are less likely to be evicted
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: myapp-high-priority
+  labels:
+    app: myapp
+    tier: production
+value: 1000  # Higher value = higher priority
+globalDefault: false  # Don't apply to all pods by default
+description: "High priority for production critical applications"
+
+---
+# PriorityClass for Standard Workloads
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: myapp-medium-priority
+  labels:
+    app: myapp
+    tier: standard
+value: 500
+globalDefault: false
+description: "Medium priority for standard applications"
+
+---
+# PriorityClass for Batch/Background Jobs
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: myapp-low-priority
+  labels:
+    app: myapp
+    tier: batch
+value: 100
+globalDefault: false
+description: "Low priority for batch jobs and background tasks"
+
+---
+# PriorityClass for Development/Testing
+# Can be preempted by higher priority pods
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: myapp-dev-priority
+  labels:
+    app: myapp
+    tier: development
+value: -100
+globalDefault: false
+preemptionPolicy: PreemptLowerPriority  # Can preempt lower priority pods
+description: "Development priority - can be preempted"
+
+---
+# Default system PriorityClass for reference
+# (Usually already exists in the cluster)
+# apiVersion: scheduling.k8s.io/v1
+# kind: PriorityClass
+# metadata:
+#   name: system-cluster-critical
+# value: 2000000000
+# globalDefault: false
+# description: "Used for cluster critical add-ons"

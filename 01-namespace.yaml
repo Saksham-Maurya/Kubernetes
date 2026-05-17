@@ -1,0 +1,10 @@
+---
+# Namespace for the application
+# This isolates your application and its resources from other applications in the cluster
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: myapp
+  labels:
+    name: myapp
+    environment: production

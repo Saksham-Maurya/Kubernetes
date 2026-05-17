@@ -1,0 +1,86 @@
+---
+# NetworkPolicy
+# Controls traffic between pods and to external networks
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: myapp-networkpolicy
+  namespace: myapp
+  labels:
+    app: myapp
+spec:
+  podSelector:
+    matchLabels:
+      app: myapp
+  
+  policyTypes:
+    - Ingress
+    - Egress
+  
+  # Ingress rules - allow incoming traffic
+  ingress:
+    # Allow traffic from pods with label app=myapp-frontend
+    - from:
+        - podSelector:
+            matchLabels:
+              app: myapp-frontend
+      ports:
+        - protocol: TCP
+          port: 8080
+    
+    # Allow from specific namespace
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8080
+    
+    # Allow from external load balancer/ingress
+    - from:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 8080
+  
+  # Egress rules - allow outgoing traffic
+  egress:
+    # Allow DNS to kube-dns
+    - to:
+        - namespaceSelector: {}
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+    
+    # Allow to external APIs
+    - to:
+        - podSelector: {}
+      ports:
+        - protocol: TCP
+          port: 443
+    
+    # Allow to databases (example)
+    - to:
+        - podSelector:
+            matchLabels:
+              app: database
+      ports:
+        - protocol: TCP
+          port: 5432
+
+---
+# Optional: Deny all ingress by default (whitelist approach)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: myapp-deny-all-ingress
+  namespace: myapp
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress: []  # Empty ingress means deny all

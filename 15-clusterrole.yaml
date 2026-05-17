@@ -1,0 +1,85 @@
+---
+# ClusterRole for reading cluster-wide resources
+# This allows the service account to read resources across all namespaces
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: myapp-cluster-reader
+  labels:
+    app: myapp
+rules:
+  # Read nodes
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "list", "watch"]
+  
+  # Read persistent volumes (cluster-wide)
+  - apiGroups: [""]
+    resources: ["persistentvolumes"]
+    verbs: ["get", "list", "watch"]
+  
+  # Read storage classes
+  - apiGroups: ["storage.k8s.io"]
+    resources: ["storageclasses"]
+    verbs: ["get", "list", "watch"]
+  
+  # Read namespaces
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list", "watch"]
+
+---
+# ClusterRoleBinding to grant the cluster role to the service account
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: myapp-cluster-reader-binding
+  labels:
+    app: myapp
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: myapp-cluster-reader
+subjects:
+  - kind: ServiceAccount
+    name: myapp-sa
+    namespace: myapp
+
+---
+# Alternative ClusterRole for admin access to specific resources
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: myapp-admin
+  labels:
+    app: myapp
+rules:
+  # Full access to deployments across all namespaces
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets", "statefulsets"]
+    verbs: ["*"]
+  
+  # Full access to services across all namespaces
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["*"]
+  
+  # Read pod logs
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get", "list"]
+
+---
+# Optional: ClusterRoleBinding for admin role (commented out for safety)
+# apiVersion: rbac.authorization.k8s.io/v1
+# kind: ClusterRoleBinding
+# metadata:
+#   name: myapp-admin-binding
+# roleRef:
+#   apiGroup: rbac.authorization.k8s.io
+#   kind: ClusterRole
+#   name: myapp-admin
+# subjects:
+#   - kind: ServiceAccount
+#     name: myapp-sa
+#     namespace: myapp

@@ -1,0 +1,129 @@
+---
+# StorageClass
+# Defines how storage is dynamically provisioned in AKS
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: myapp-storage-class
+  labels:
+    app: myapp
+provisioner: kubernetes.io/azure-disk
+parameters:
+  skuName: Standard_LRS  # Options: Standard_LRS, Premium_LRS, StandardSSD_LRS, UltraSSD_LRS
+  kind: Managed
+allowVolumeExpansion: true
+volumeBindingMode: WaitForFirstConsumer  # Delays binding until pod is scheduled
+
+---
+# Alternative: High-performance storage class
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: myapp-premium-storage-class
+  labels:
+    app: myapp
+provisioner: kubernetes.io/azure-disk
+parameters:
+  skuName: Premium_LRS
+  kind: Managed
+allowVolumeExpansion: true
+volumeBindingMode: WaitForFirstConsumer
+
+---
+# Alternative: File share storage class (for shared access)
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: myapp-fileshare-storage-class
+  labels:
+    app: myapp
+provisioner: kubernetes.io/azure-file
+parameters:
+  skuName: Standard_LRS
+  storageAccount: mystorageaccount  # Update with your storage account
+allowVolumeExpansion: true
+mountOptions:
+  - dir_mode=0777
+  - file_mode=0777
+  - mfsymlinks
+  - nobrl
+
+---
+# PersistentVolumeClaim for Application Data
+# Requests storage from the StorageClass
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: myapp-data-pvc
+  namespace: myapp
+  labels:
+    app: myapp
+    type: data
+spec:
+  accessModes:
+    - ReadWriteOnce  # Options: ReadWriteOnce, ReadOnlyMany, ReadWriteMany
+  storageClassName: myapp-storage-class
+  resources:
+    requests:
+      storage: 10Gi
+
+---
+# PersistentVolumeClaim for Logs
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: myapp-logs-pvc
+  namespace: myapp
+  labels:
+    app: myapp
+    type: logs
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: myapp-storage-class
+  resources:
+    requests:
+      storage: 5Gi
+
+---
+# PersistentVolumeClaim for Shared Data (if multiple pods need access)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: myapp-shared-pvc
+  namespace: myapp
+  labels:
+    app: myapp
+    type: shared
+spec:
+  accessModes:
+    - ReadWriteMany  # Multiple pods can write
+  storageClassName: myapp-fileshare-storage-class
+  resources:
+    requests:
+      storage: 20Gi
+
+---
+# Optional: Snapshot for backup and restore
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshotClass
+metadata:
+  name: myapp-snapshot-class
+  labels:
+    app: myapp
+driver: disk.csi.azure.com
+deletionPolicy: Delete
+
+---
+# Optional: Volume Snapshot
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshot
+metadata:
+  name: myapp-data-snapshot
+  namespace: myapp
+  labels:
+    app: myapp
+spec:
+  volumeSnapshotClassName: myapp-snapshot-class
+  source:
+    persistentVolumeClaimName: myapp-data-pvc

@@ -1,0 +1,79 @@
+---
+# LimitRange
+# Sets default resource limits and requests for pods and containers
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: myapp-limitrange
+  namespace: myapp
+  labels:
+    app: myapp
+spec:
+  limits:
+    # Container limits
+    - type: Container
+      max:
+        cpu: "2"
+        memory: "2Gi"
+      min:
+        cpu: "50m"
+        memory: "64Mi"
+      default:  # Applied if not specified in pod
+        cpu: "500m"
+        memory: "512Mi"
+      defaultRequest:  # Applied as requests if not specified
+        cpu: "100m"
+        memory: "128Mi"
+      maxLimitRequestRatio:  # Ratio between limit and request
+        cpu: "4"
+        memory: "2"
+    
+    # Pod limits (sum of all containers in pod)
+    - type: Pod
+      max:
+        cpu: "4"
+        memory: "4Gi"
+      min:
+        cpu: "50m"
+        memory: "64Mi"
+    
+    # PersistentVolumeClaim limits
+    - type: PersistentVolumeClaim
+      max:
+        storage: "50Gi"
+      min:
+        storage: "1Gi"
+
+---
+# Alternative: Restrictive LimitRange for development/staging
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: myapp-limitrange-dev
+  namespace: myapp
+  labels:
+    app: myapp
+    environment: development
+spec:
+  limits:
+    - type: Container
+      max:
+        cpu: "1"
+        memory: "1Gi"
+      min:
+        cpu: "25m"
+        memory: "32Mi"
+      default:
+        cpu: "250m"
+        memory: "256Mi"
+      defaultRequest:
+        cpu: "50m"
+        memory: "64Mi"
+    
+    - type: Pod
+      max:
+        cpu: "2"
+        memory: "2Gi"
+      min:
+        cpu: "25m"
+        memory: "32Mi"

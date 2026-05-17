@@ -1,0 +1,89 @@
+---
+# Ingress
+# Manages external HTTP(s) access to services in the cluster
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: myapp-ingress
+  namespace: myapp
+  labels:
+    app: myapp
+  annotations:
+    # For Azure Application Gateway
+    appgw.ingress.kubernetes.io/backend-protocol: "http"
+    appgw.ingress.kubernetes.io/health-probe-status-codes: "200-399"
+    
+    # For NGINX ingress controller
+    kubernetes.io/ingress.class: "nginx"
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    
+    # Optional: Rate limiting
+    nginx.ingress.kubernetes.io/limit-rps: "100"
+    
+    # Optional: CORS
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+    nginx.ingress.kubernetes.io/cors-allow-origin: "*"
+spec:
+  ingressClassName: nginx
+  
+  tls:
+    - hosts:
+        - myapp.example.com
+      secretName: myapp-tls-cert
+  
+  rules:
+    # HTTP/HTTPS rule
+    - host: myapp.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: myapp-service
+                port:
+                  number: 80
+    
+    # Alternative domain
+    - host: www.myapp.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: myapp-service
+                port:
+                  number: 80
+    
+    # API subdomain (optional)
+    - host: api.myapp.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: myapp-service
+                port:
+                  number: 80
+
+---
+# Optional: Certificate for TLS (if using cert-manager)
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: myapp-tls-cert
+  namespace: myapp
+spec:
+  secretName: myapp-tls-cert
+  commonName: myapp.example.com
+  dnsNames:
+    - myapp.example.com
+    - www.myapp.example.com
+    - api.myapp.example.com
+  issuerRef:
+    name: letsencrypt-prod
+    kind: ClusterIssuer

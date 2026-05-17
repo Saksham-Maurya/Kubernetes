@@ -1,0 +1,196 @@
+---
+# Deployment
+# Manages the application pods and ensures the desired number of replicas are running
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: myapp-deployment
+  namespace: myapp
+  labels:
+    app: myapp
+    version: v1
+spec:
+  replicas: 3  # Number of pod replicas
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: myapp
+  template:
+    metadata:
+      labels:
+        app: myapp
+        version: v1
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+    spec:
+      serviceAccountName: myapp-sa
+      
+      # Image pull secrets for private registry
+      imagePullSecrets:
+        - name: acr-credentials
+      
+      # Security context for the pod
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      
+      # Pod scheduling preferences
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchExpressions:
+                    - key: app
+                      operator: In
+                      values:
+                        - myapp
+                topologyKey: kubernetes.io/hostname
+      
+      # Tolerations (if using node taints)
+      tolerations: []
+      
+      containers:
+        - name: myapp
+          image: myregistry.azurecr.io/myapp:latest  # Update with your image
+          imagePullPolicy: Always
+          
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          
+          # Environment variables
+          env:
+            - name: ENVIRONMENT
+              value: "production"
+            - name: LOG_LEVEL
+              value: "info"
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            
+            # Secrets referenced as environment variables
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: myapp-credentials
+                  key: database-password
+            - name: API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: myapp-credentials
+                  key: api-key
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: myapp-credentials
+                  key: jwt-secret
+            - name: DATABASE_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef:
+                  name: myapp-db-connection
+                  key: connection-string
+                  optional: true
+          
+          # ConfigMap reference (optional)
+          envFrom:
+            - configMapRef:
+                name: myapp-config
+                optional: true
+          
+          # Resource limits and requests
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          
+          # Liveness probe
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          
+          # Readiness probe
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          
+          # Security context for container
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop:
+                - ALL
+          
+          # Volume mounts (optional)
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: app-data
+              mountPath: /data
+            - name: app-logs
+              mountPath: /var/log/app
+            - name: tls-cert
+              mountPath: /etc/tls
+              readOnly: true
+            - name: app-config
+              mountPath: /etc/config
+              readOnly: true
+      
+      # Volumes
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        
+        # Persistent volumes for application data
+        - name: app-data
+          persistentVolumeClaim:
+            claimName: myapp-data-pvc
+        
+        # Persistent volume for logs
+        - name: app-logs
+          persistentVolumeClaim:
+            claimName: myapp-logs-pvc
+        
+        # TLS certificate from secret
+        - name: tls-cert
+          secret:
+            secretName: myapp-tls-secret
+            defaultMode: 0400
+        
+        # Configuration from secret
+        - name: app-config
+          secret:
+            secretName: myapp-custom-config
+            defaultMode: 0444
+      
+      # Pod disruption budget (optional but recommended)
+      # This ensures availability during cluster maintenance
+      terminationGracePeriodSeconds: 30
+      dnsPolicy: ClusterFirst

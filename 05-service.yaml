@@ -1,0 +1,51 @@
+---
+# Service
+# Exposes the application pods as a network service
+apiVersion: v1
+kind: Service
+metadata:
+  name: myapp-service
+  namespace: myapp
+  labels:
+    app: myapp
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-type: "nlb"
+spec:
+  type: ClusterIP  # Options: ClusterIP, NodePort, LoadBalancer
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+  selector:
+    app: myapp
+  sessionAffinity: None
+
+---
+# Optional: LoadBalancer Service for external access
+apiVersion: v1
+kind: Service
+metadata:
+  name: myapp-lb
+  namespace: myapp
+  labels:
+    app: myapp
+    type: external
+  annotations:
+    service.beta.kubernetes.io/azure-load-balancer-internal: "false"
+spec:
+  type: LoadBalancer
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+    - name: https
+      port: 443
+      targetPort: 8080
+      protocol: TCP
+  selector:
+    app: myapp
+  # Optional: Restrict access to specific IPs
+  # loadBalancerSourceRanges:
+  #   - "0.0.0.0/0"

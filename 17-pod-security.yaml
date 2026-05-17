@@ -1,0 +1,149 @@
+---
+# Pod Security Policy (Deprecated in K8s 1.25+, use Pod Security Standards instead)
+# This is kept for reference on older clusters
+apiVersion: policy/v1beta1
+kind: PodSecurityPolicy
+metadata:
+  name: myapp-psp-restricted
+  labels:
+    app: myapp
+spec:
+  privileged: false
+  allowPrivilegeEscalation: false
+  
+  # Capabilities
+  requiredDropCapabilities:
+    - ALL
+  allowedCapabilities: []
+  
+  # Volumes
+  volumes:
+    - 'configMap'
+    - 'emptyDir'
+    - 'projected'
+    - 'secret'
+    - 'downwardAPI'
+    - 'persistentVolumeClaim'
+  
+  # Host settings
+  hostNetwork: false
+  hostIPC: false
+  hostPID: false
+  
+  # User/Group
+  runAsUser:
+    rule: 'MustRunAsNonRoot'
+  
+  runAsGroup:
+    rule: 'MustRunAs'
+    ranges:
+      - min: 1
+        max: 65535
+  
+  fsGroup:
+    rule: 'MustRunAs'
+    ranges:
+      - min: 1
+        max: 65535
+  
+  supplementalGroups:
+    rule: 'MustRunAs'
+    ranges:
+      - min: 1
+        max: 65535
+  
+  # Read-only filesystem
+  readOnlyRootFilesystem: false
+  
+  seLinux:
+    rule: 'MustRunAs'
+    seLinuxOptions:
+      level: 's0:c123,c456'
+  
+  # Allowed unsafe sysctls (if needed)
+  allowedUnsafeSysctls: []
+
+---
+# Pod Security Policy - Baseline (less restrictive)
+apiVersion: policy/v1beta1
+kind: PodSecurityPolicy
+metadata:
+  name: myapp-psp-baseline
+  labels:
+    app: myapp
+spec:
+  privileged: false
+  allowPrivilegeEscalation: true  # Less restrictive
+  
+  volumes:
+    - '*'
+  
+  hostNetwork: false
+  hostIPC: false
+  hostPID: false
+  
+  runAsUser:
+    rule: 'RunAsAny'
+  
+  fsGroup:
+    rule: 'RunAsAny'
+  
+  supplementalGroups:
+    rule: 'RunAsAny'
+  
+  seLinux:
+    rule: 'RunAsAny'
+
+---
+# PSP ClusterRole and Binding for restricted policy
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: myapp-psp-restricted
+rules:
+  - apiGroups: ['policy']
+    resources: ['podsecuritypolicies']
+    verbs: ['use']
+    resourceNames:
+      - myapp-psp-restricted
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: myapp-psp-restricted
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: myapp-psp-restricted
+subjects:
+  - kind: ServiceAccount
+    name: myapp-sa
+    namespace: myapp
+
+---
+# Pod Security Standards Admission Controller Configuration
+# (For Kubernetes 1.25+, replaces PSP)
+# This is deployed as a label on the namespace
+# Apply with: kubectl label namespace myapp pod-security.kubernetes.io/enforce=restricted
+# 
+# Pod Security Standards Levels:
+# - privileged: Unrestricted policy
+# - baseline: Allows privilege escalation
+# - restricted: Most restrictive
+#
+# Apply modes:
+# - enforce: Reject violating pods
+# - audit: Log violations (default)
+# - warn: Warn about violations
+
+---
+# Example: NetworkPolicy for Pod Security
+# Already defined in 06-networkpolicy.yaml but included here for reference
+
+# Note: To apply Pod Security Standards, use namespace labels:
+# kubectl label namespace myapp \
+#   pod-security.kubernetes.io/enforce=restricted \
+#   pod-security.kubernetes.io/audit=restricted \
+#   pod-security.kubernetes.io/warn=restricted \
+#   pod-security.kubernetes.io/enforce-version=latest
